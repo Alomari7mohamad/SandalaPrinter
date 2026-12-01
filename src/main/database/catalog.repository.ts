@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { PriceRule } from '../../shared/pricing/pricing-types'
 import type { MaterialRequirementDto, MaterialRequirementInput, PricingRuleInput, ServiceCategoryDto, ServiceCategoryInput, ServiceDto, ServiceInput } from '../../shared/contracts'
 import { getSqlite } from './client'
+import { MAX_CATEGORY_DEPTH, categoryDepth, descendantIds, subtreeHeight } from '../../shared/catalog-hierarchy'
 
 interface CategoryRow extends Omit<ServiceCategoryDto, 'active'> { active: number }
 interface ServiceRow extends Omit<ServiceDto, 'active'> { active: number }
@@ -21,15 +22,19 @@ export function saveCategory(input: ServiceCategoryInput): ServiceCategoryDto {
     const itemType = input.itemType ?? current?.itemType ?? 'SERVICE'
     const parentId = input.parentId === undefined ? current?.parentId ?? null : input.parentId
     if (parentId) {
-      const parent = listCategories().find((category) => category.id === parentId)
-      if (!parent || parent.id === id || parent.parentId || parent.itemType !== itemType) throw new Error('اختر فئة رئيسية من النوع نفسه.')
-      if (database.prepare('SELECT 1 FROM service_categories WHERE parent_id=? AND active=1').get(id)) throw new Error('انقل الفئات الثانوية أولاً قبل تحويل الفئة الرئيسية إلى ثانوية.')
+      const all = listCategories()
+      const parent = all.find((category) => category.id === parentId)
+      if (!parent || parent.id === id || parent.itemType !== itemType) throw new Error('اختر فئة أب من النوع نفسه.')
+      if (descendantIds(all, id).has(parent.id)) throw new Error('لا يمكن نقل الفئة تحت إحدى فئاتها التابعة.')
+      if (categoryDepth(all, parent.id) + 1 + subtreeHeight(all, id) > MAX_CATEGORY_DEPTH) throw new Error('الحد الأقصى ثلاثة مستويات: رئيسية ثم ثانوية ثم فرعية.')
     }
     if (database.prepare("SELECT id FROM service_categories WHERE name_ar=? AND item_type=? AND parent_id IS ? AND active=1 AND id<>?").get(input.nameAr,itemType,parentId,id)) throw new Error('يوجد تصنيف بهذا الاسم في المستوى نفسه.')
     if (current) {
       database.prepare('UPDATE service_categories SET name_ar=?,item_type=?,parent_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(input.nameAr,itemType,parentId,id)
-      database.prepare('UPDATE service_categories SET item_type=? WHERE parent_id=?').run(itemType,id)
-      database.prepare('UPDATE services SET item_type=? WHERE category_id=? OR category_id IN (SELECT id FROM service_categories WHERE parent_id=?)').run(itemType,id,id)
+      // نقل النوع إلى كل الفئات التابعة (ثانوية وفرعية) وعناصرها.
+      const subtree = [...descendantIds(listCategories(), id)]
+      for (const childId of subtree) database.prepare('UPDATE service_categories SET item_type=? WHERE id=?').run(itemType,childId)
+      for (const categoryId of [id, ...subtree]) database.prepare('UPDATE services SET item_type=? WHERE category_id=?').run(itemType,categoryId)
     } else {
       const sortOrder = Number(database.prepare('SELECT COALESCE(MAX(sort_order),0)+10 FROM service_categories').pluck().get())
       database.prepare('INSERT INTO service_categories (id,code,name_ar,item_type,parent_id,sort_order) VALUES (?,?,?,?,?,?)').run(id,`CUSTOM_${id.replace(/-/g,'').toUpperCase()}`,input.nameAr,itemType,parentId,sortOrder)
@@ -41,10 +46,11 @@ export function saveCategory(input: ServiceCategoryInput): ServiceCategoryDto {
 export function deleteCategory(id: string): void {
   const database = getSqlite()
   database.transaction(() => {
-    const category = database.prepare('SELECT name_ar nameAr FROM service_categories WHERE id=? AND active=1').get(id) as { nameAr: string } | undefined
+    const category = database.prepare('SELECT name_ar nameAr, parent_id parentId FROM service_categories WHERE id=? AND active=1').get(id) as { nameAr: string; parentId: string | null } | undefined
     if (!category) throw new Error('التصنيف المطلوب غير موجود.')
     database.prepare('UPDATE services SET category_id=NULL, updated_at=CURRENT_TIMESTAMP WHERE category_id=?').run(id)
-    database.prepare('UPDATE service_categories SET parent_id=NULL WHERE parent_id=?').run(id)
+    // الفئات التابعة تصعد مستوى واحدًا: فرعية الفئة الثانوية تصبح ثانوية تحت الرئيسية نفسها.
+    database.prepare('UPDATE service_categories SET parent_id=? WHERE parent_id=?').run(category.parentId,id)
     database.prepare('UPDATE service_categories SET active=0, updated_at=CURRENT_TIMESTAMP WHERE id=?').run(id)
   })()
 }

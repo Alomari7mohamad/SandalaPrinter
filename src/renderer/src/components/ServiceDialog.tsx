@@ -5,6 +5,7 @@ import type { PriceRule } from '../../../shared/pricing/pricing-types'
 import { Modal } from './Modal'
 import { getArabicError } from '../utils/errors'
 import { editableUnitPriceRule } from '../utils/pricing-display'
+import { categoryPath } from '../../../shared/catalog-hierarchy'
 
 const empty: ServiceInput = { code: '', nameAr: '', nameHe: null, categoryId: '', paperType: null, size: null, colorMode: null, coverage: null, unit: 'قطعة', itemType: 'SERVICE', supplierId: null, reorderPoint: 1, minimumOrderQuantity: 1, costType: 'PER_UNIT', unitCost: null, costBatchSize: null, active: true, notes: null }
 const toInput = (service?: ServiceDto): ServiceInput => service ? { id: service.id, code: service.code, nameAr: service.nameAr, nameHe: service.nameHe, categoryId: service.categoryId ?? '', paperType: service.paperType, size: service.size, colorMode: service.colorMode, coverage: service.coverage, unit: service.unit, itemType: 'SERVICE', supplierId: null, reorderPoint: service.reorderPoint, minimumOrderQuantity: service.minimumOrderQuantity, costType: 'PER_UNIT', unitCost: service.costType === 'PER_100' && service.unitCost !== null ? service.unitCost / (service.costBatchSize ?? 100) : service.unitCost, costBatchSize: null, active: service.active, notes: service.notes } : empty
@@ -19,12 +20,12 @@ export function ServiceDialog({ service, itemType, pricingRules, categories, onC
   const [salePrice, setSalePrice] = useState<number | null>(sameProductPrice ? service?.regularSalePrice ?? null : editablePriceRule?.unitPrice ?? null)
   const [offerPrice, setOfferPrice] = useState<number | null>(sameProductPrice ? service?.offerSalePrice ?? null : null)
   const [priceChanged, setPriceChanged] = useState(false)
-  const [mainCategoryId, setMainCategoryId] = useState(() => {
-    const current = categories.find((category) => category.id === service?.categoryId)
-    return current?.parentId ?? current?.id ?? ''
-  })
+  const initialPath = categoryPath(categories, service?.categoryId)
+  const [mainCategoryId, setMainCategoryId] = useState(initialPath[0]?.id ?? '')
+  const [secondaryCategoryId, setSecondaryCategoryId] = useState(initialPath[1]?.id ?? initialPath[0]?.id ?? '')
   const mainCategories = categories.filter((category) => !category.parentId && category.itemType === itemType)
   const secondaryCategories = categories.filter((category) => category.parentId === mainCategoryId && category.itemType === itemType)
+  const subCategories = secondaryCategoryId && secondaryCategoryId !== mainCategoryId ? categories.filter((category) => category.parentId === secondaryCategoryId && category.itemType === itemType) : []
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const text = (key: keyof ServiceInput, value: string) => setForm((current) => ({ ...current, [key]: value.trim() === '' ? null : value }))
@@ -57,8 +58,9 @@ export function ServiceDialog({ service, itemType, pricingRules, categories, onC
       <label>الاسم بالعربية<input required dir="rtl" value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} /></label>
       <label>השם בעברית<input dir="rtl" value={form.nameHe ?? ''} onChange={(e) => text('nameHe', e.target.value)} placeholder="اختياري" /></label>
       <label>الرمز<input required dir="ltr" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/\s+/g, '_') })} /></label>
-      <label>الفئة الرئيسية<select required name="mainCategory" value={mainCategoryId} onChange={(event) => { setMainCategoryId(event.target.value); setForm({ ...form, categoryId: event.target.value }) }}><option value="" disabled hidden>اختر الفئة الرئيسية</option>{mainCategories.map((category) => <option key={category.id} value={category.id}>{category.nameAr}</option>)}</select></label>
-      <label>الفئة الثانوية<select required name="secondaryCategory" disabled={!mainCategoryId} value={form.categoryId ?? ''} onChange={(event) => setForm({ ...form, categoryId: event.target.value })}><option value={mainCategoryId}>عام</option>{secondaryCategories.map((category) => <option key={category.id} value={category.id}>{category.nameAr}</option>)}</select></label>
+      <label>الفئة الرئيسية<select required name="mainCategory" value={mainCategoryId} onChange={(event) => { setMainCategoryId(event.target.value); setSecondaryCategoryId(event.target.value); setForm({ ...form, categoryId: event.target.value }) }}><option value="" disabled hidden>اختر الفئة الرئيسية</option>{mainCategories.map((category) => <option key={category.id} value={category.id}>{category.nameAr}</option>)}</select></label>
+      <label>الفئة الثانوية<select required name="secondaryCategory" disabled={!mainCategoryId} value={secondaryCategoryId} onChange={(event) => { setSecondaryCategoryId(event.target.value); setForm({ ...form, categoryId: event.target.value }) }}><option value={mainCategoryId}>عام</option>{secondaryCategories.map((category) => <option key={category.id} value={category.id}>{category.nameAr}</option>)}</select></label>
+      {subCategories.length > 0 && <label>الفئة الفرعية<select name="subCategory" value={form.categoryId ?? ''} onChange={(event) => setForm({ ...form, categoryId: event.target.value })}><option value={secondaryCategoryId}>عام</option>{subCategories.map((category) => <option key={category.id} value={category.id}>{category.nameAr}</option>)}</select></label>}
       {itemType === 'SERVICE' && <label>نوع الورق<input value={form.paperType ?? ''} onChange={(e) => text('paperType', e.target.value)} /></label>}
       <label>الحجم<input value={form.size ?? ''} onChange={(e) => text('size', e.target.value)} /></label>
       <label>نوع الطباعة<input value={form.colorMode ?? ''} onChange={(e) => text('colorMode', e.target.value)} /></label>

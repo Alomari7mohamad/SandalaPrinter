@@ -9,6 +9,7 @@ import { usesFixedQuantities, type PricingResult } from '../../../shared/pricing
 import { ARABIC_WITH_LATIN_DIGITS, formatCurrency, formatNumber } from '../utils/format'
 import { catalogBranches } from '../../../shared/catalog-hierarchy'
 import { getArabicError } from '../utils/errors'
+import { categoryImage, productImage } from '../utils/catalog-images'
 
 interface DraftItem { key: string; service: ServiceDto; quantity: number; pricing: PricingResult }
 interface StoredOrderDraft {
@@ -25,6 +26,7 @@ interface StoredOrderDraft {
 interface QuantityPick { service: ServiceDto; options: Array<{ quantity: number; pricing: PricingResult | null }>; loading: boolean }
 
 const DRAFT_STORAGE_KEY = 'sandala:new-order-draft:v1'
+const GENERAL_GROUP = '__general__'
 const STUDENT_DISCOUNT_PERCENT = 15
 const TILE_TONES = ['blue', 'teal', 'violet', 'amber', 'rose', 'green', 'indigo', 'orange']
 const emptyStoredDraft: StoredOrderDraft = { items: [], customerName: '', customerPhone: '', deliveryAddress: '', businessLogoDataUrl: null, notes: '', customerPanelOpen: false, discountType: 'FIXED', discountValue: '' }
@@ -53,6 +55,7 @@ export function NewOrderPage() {
   const [catalogType, setCatalogType] = useState<CatalogItemType>('PRODUCT')
   const [selectedGroupId, setSelectedGroupId] = useState('')
   const [secondaryId, setSecondaryId] = useState('')
+  const [groupId, setGroupId] = useState('')
   const [search, setSearch] = useState('')
   const [items, setItems] = useState<DraftItem[]>(restoredDraft.items)
   const [pendingQuantities, setPendingQuantities] = useState<Record<string, number>>({})
@@ -122,9 +125,14 @@ export function NewOrderPage() {
   const visibleProducts = useMemo(() => {
     if (searchTerm) return services.filter((service) => [service.nameAr, service.nameHe ?? '', service.code, service.categoryName].some((value) => value.toLowerCase().includes(searchTerm)))
     if (!selectedGroup) return []
-    if (secondaryId) return selectedGroup.children.find((child) => child.id === secondaryId)?.items ?? []
+    const secondary = secondaryId ? selectedGroup.children.find((child) => child.id === secondaryId) : undefined
+    if (secondary && groupId === GENERAL_GROUP) return secondary.items.filter((item) => !secondary.groups.some((group) => group.items.includes(item)))
+    if (secondary && groupId) return secondary.groups.find((group) => group.id === groupId)?.items ?? []
+    if (secondary) return secondary.items
     return selectedGroup.children.flatMap((child) => child.items)
-  }, [searchTerm, services, selectedGroup, secondaryId])
+  }, [searchTerm, services, selectedGroup, secondaryId, groupId])
+  const selectedSecondary = selectedGroup?.children.find((child) => child.id === secondaryId)
+  const secondaryHasGeneral = Boolean(selectedSecondary && selectedSecondary.items.some((item) => !selectedSecondary.groups.some((group) => group.items.includes(item))))
   const quantityInCart = useMemo(() => {
     const map = new Map<string, number>()
     for (const item of items) map.set(item.service.id, (map.get(item.service.id) ?? 0) + 1)
@@ -241,8 +249,14 @@ export function NewOrderPage() {
     finally { setAddingId('') }
   }
 
-  const chooseType = (type: CatalogItemType) => { setCatalogType(type); setSelectedGroupId(''); setSecondaryId(''); setSearch('') }
-  const openGroup = (groupId: string) => { setSelectedGroupId(groupId); setSecondaryId('') }
+  const chooseType = (type: CatalogItemType) => { setCatalogType(type); setSelectedGroupId(''); setSecondaryId(''); setGroupId(''); setSearch('') }
+  const openGroup = (id: string) => {
+    const branch = branches.find((entry) => entry.id === id)
+    setSelectedGroupId(id); setGroupId('')
+    // فئة ثانوية وحيدة: تُختار تلقائيًا لتظهر فئاتها الفرعية مباشرة.
+    setSecondaryId(branch?.children.length === 1 ? branch.children[0]!.id : '')
+  }
+  const chooseSecondary = (id: string) => { setSecondaryId(id); setGroupId('') }
 
   const selectBusinessLogo = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -263,7 +277,7 @@ export function NewOrderPage() {
   }
   const cancelDraft = async () => {
     if (!await confirm('هل أنت متأكد من إلغاء الطلب الحالي وحذف مسودته؟')) return
-    resetDraft(); setSelectedGroupId(''); setSecondaryId(''); setSearch(''); setSavedOrder(null); setError('')
+    resetDraft(); setSelectedGroupId(''); setSecondaryId(''); setGroupId(''); setSearch(''); setSavedOrder(null); setError('')
   }
   const saveOrder = async () => {
     if (items.length === 0 || hasPending) return
@@ -316,9 +330,11 @@ export function NewOrderPage() {
         {savedOrder && <div className="alert success-alert pos-alert"><CheckCircle2 size={20} /><div><b>تم تأكيد الطلب</b><span>{savedOrder.orderNumber} • {savedOrder.customerName} • الإجمالي {formatOrderTotal(savedOrder.total)}</span></div></div>}
 
         <nav className="pos-breadcrumb">
-          {(selectedGroup || searchTerm) && <button type="button" className="pos-back" onClick={() => { setSelectedGroupId(''); setSecondaryId(''); setSearch('') }}><ArrowRight size={17} /> الفئات</button>}
+          {(selectedGroup || searchTerm) && <button type="button" className="pos-back" onClick={() => { setSelectedGroupId(''); setSecondaryId(''); setGroupId(''); setSearch('') }}><ArrowRight size={17} /> الفئات</button>}
           <span><LayoutGrid size={15} /> {catalogType === 'PRODUCT' ? 'المنتجات' : 'الخدمات'}</span>
-          {selectedGroup && !searchTerm && <><i>/</i><b>{selectedGroup.name}</b></>}
+          {selectedGroup && !searchTerm && <><i>/</i><button type="button" className="pos-crumb" onClick={() => chooseSecondary('')}>{selectedGroup.name}</button></>}
+          {selectedSecondary && !searchTerm && selectedSecondary.id !== selectedGroup?.id && <><i>/</i><button type="button" className="pos-crumb" onClick={() => setGroupId('')}>{selectedSecondary.name}</button></>}
+          {selectedSecondary && groupId && groupId !== GENERAL_GROUP && !searchTerm && <><i>/</i><b>{selectedSecondary.groups.find((group) => group.id === groupId)?.name}</b></>}
           {searchTerm && <><i>/</i><b>نتائج البحث ({visibleProducts.length})</b></>}
         </nav>
 
@@ -327,16 +343,22 @@ export function NewOrderPage() {
             {branches.map((branch, index) => {
               const count = branch.children.reduce((sum, child) => sum + child.items.length, 0)
               return <button type="button" key={branch.id} className={`pos-category-tile tone-${TILE_TONES[index % TILE_TONES.length]}`} onClick={() => openGroup(branch.id)}>
-                <span className="pos-category-icon">{branch.name.trim().charAt(0)}</span>
+                <CatalogThumb className="pos-category-icon" src={categoryImage(branch.name, branch.children.flatMap((child) => child.items.map((item) => item.nameAr)))} label={branch.name} />
                 <b>{branch.name}</b>
                 <small>{formatNumber(count)} {catalogType === 'PRODUCT' ? 'منتج' : 'خدمة'}{branch.children.length > 1 ? ` • ${branch.children.length} فئات فرعية` : ''}</small>
               </button>
             })}
           </div>)
           : <>
-            {!searchTerm && selectedGroup && selectedGroup.children.length > 1 && <div className="pos-subcategory-chips">
-              <button type="button" className={secondaryId === '' ? 'active' : ''} onClick={() => setSecondaryId('')}>الكل</button>
-              {selectedGroup.children.map((child) => <button type="button" key={child.id} className={secondaryId === child.id ? 'active' : ''} onClick={() => setSecondaryId(child.id)}>{child.name} <small>{child.items.length}</small></button>)}
+            {!searchTerm && selectedGroup && (selectedGroup.children.length > 1 || selectedGroup.children[0]?.id !== selectedGroup.id) && <div className="pos-subcategory-chips">
+              <button type="button" className={secondaryId === '' ? 'active' : ''} onClick={() => chooseSecondary('')}>الكل</button>
+              {selectedGroup.children.map((child) => <button type="button" key={child.id} className={secondaryId === child.id ? 'active' : ''} onClick={() => chooseSecondary(child.id)}><CatalogThumb className="pos-chip-thumb" src={categoryImage(child.id === selectedGroup.id ? selectedGroup.name : child.name, child.items.map((item) => item.nameAr))} label={child.name} />{child.name} <small>{child.items.length}</small>{child.groups.length > 0 && <em className="pos-chip-sub">{child.groups.length} فرعية</em>}</button>)}
+            </div>}
+            {!searchTerm && selectedSecondary && selectedSecondary.groups.length > 0 && <div className="pos-subcategory-chips pos-tertiary-chips" aria-label="الفئات الفرعية">
+              <span className="pos-tertiary-label">{selectedSecondary.name} ›</span>
+              <button type="button" className={groupId === '' ? 'active' : ''} onClick={() => setGroupId('')}>الكل</button>
+              {selectedSecondary.groups.map((group) => <button type="button" key={group.id} className={groupId === group.id ? 'active' : ''} onClick={() => setGroupId(group.id)}><CatalogThumb className="pos-chip-thumb" src={categoryImage(group.name, group.items.map((item) => item.nameAr))} label={group.name} />{group.name} <small>{group.items.length}</small></button>)}
+              {secondaryHasGeneral && <button type="button" className={groupId === GENERAL_GROUP ? 'active' : ''} onClick={() => setGroupId(GENERAL_GROUP)}>عام</button>}
             </div>}
             {visibleProducts.length === 0 ? <div className="pos-state">{searchTerm ? 'لا توجد نتائج مطابقة.' : 'لا توجد عناصر في هذه الفئة.'}</div> : <div className="pos-product-grid">
               {visibleProducts.map((service) => {
@@ -345,6 +367,7 @@ export function NewOrderPage() {
                 return <button type="button" key={service.id} className={`pos-product-tile${inCart ? ' in-cart' : ''}`} disabled={addingId === service.id} onClick={() => void pickProduct(service)}>
                   {inCart && <span className="pos-in-cart-badge">{inCart}</span>}
                   {addingId === service.id && <span className="pos-tile-loading"><LoaderCircle className="spin" size={22} /></span>}
+                  <CatalogThumb className="pos-product-image" src={productImage(service.nameAr)} label={service.nameAr} />
                   <b>{service.nameAr}</b>
                   {service.nameHe && <small className="pos-he" dir="rtl">{service.nameHe}</small>}
                   <span className="pos-product-meta">{service.categoryName}</span>
@@ -381,6 +404,7 @@ export function NewOrderPage() {
               const unitPrice = item.quantity > 0 ? (item.pricing.salePrice ?? 0) / item.quantity : 0
               return <article key={item.key} className={`pos-line${pending !== undefined ? ' pending' : ''}`}>
                 <div className="pos-line-top">
+                  <CatalogThumb className="pos-line-thumb" src={productImage(item.service.nameAr)} label={item.service.nameAr} />
                   <div className="pos-line-name"><b>{item.service.nameAr}</b><small>{item.service.categoryName} • {formatCurrency(unitPrice, 4)} / {item.service.unit}</small></div>
                   <button type="button" className="pos-line-remove" onClick={() => removeLine(item.key)} title="حذف"><X size={16} /></button>
                 </div>
@@ -474,4 +498,12 @@ function CustomDiscountDialog({ initialType, initialValue, maximumFixed, subtota
       <div className="pos-dialog-actions"><button type="button" className="secondary-button" onClick={onClear}>إزالة الخصم</button><button type="button" className="primary-button" onClick={() => onApply(type, value)}>تطبيق الخصم</button></div>
     </div>
   </Modal>
+}
+
+/** صورة مصغرة من صور موقع المطبعة، مع أول حرف كبديل إن لم توجد صورة. */
+function CatalogThumb({ src, label, className }: { src: string | null; label: string; className: string }) {
+  const [failed, setFailed] = useState(false)
+  return <span className={`pos-thumb ${className}${src && !failed ? ' has-image' : ''}`} aria-hidden="true">
+    {src && !failed ? <img src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} /> : label.trim().charAt(0)}
+  </span>
 }

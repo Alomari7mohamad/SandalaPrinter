@@ -124,7 +124,7 @@ async function main() {
   say('تشغيل الاختبارات وبناء مثبت Windows…')
   npm('run', 'electron:build')
   say('اختبار التطبيق على قواعد بيانات مؤقتة، دون إرسال طباعة فعلية…')
-  for (const script of ['verify-product-tiers.mjs', 'verify-order-rounding.mjs', 'verify-product-counts.mjs', 'verify-pricing-hierarchy.mjs']) command(process.execPath, [`scripts/${script}`])
+  for (const script of ['verify-product-tiers.mjs', 'verify-order-rounding.mjs', 'verify-product-counts.mjs', 'verify-pricing-hierarchy.mjs', 'verify-category-levels.mjs']) command(process.execPath, [`scripts/${script}`])
   const expected = await verifyLocal(version)
   git('restore', '--', ...generatedFiles)
   const unexpected = unexpectedFiles(git('status', '--porcelain=v1', '-z'), releaseFiles)

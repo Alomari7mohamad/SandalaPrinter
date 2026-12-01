@@ -44,10 +44,28 @@ describe('إدارة التصنيفات', () => {
     const child = saveCategory({ nameAr: 'براويز', itemType: 'PRODUCT', parentId: root.id })
     expect(child.parentId).toBe(root.id)
     expect(() => saveCategory({ nameAr: 'طباعة', itemType: 'SERVICE', parentId: root.id })).toThrow()
-    expect(() => saveCategory({ nameAr: 'مستوى ثالث', itemType: 'PRODUCT', parentId: child.id })).toThrow()
     expect(() => saveCategory({ id: root.id, nameAr: root.nameAr, itemType: 'PRODUCT', parentId: child.id })).toThrow()
     deleteCategory(root.id)
     expect(databaseState.current.prepare('SELECT parent_id FROM service_categories WHERE id=?').pluck().get(child.id)).toBeNull()
+  })
+
+  it('يدعم فئة فرعية تحت الفئة الثانوية حتى ثلاثة مستويات فقط', () => {
+    const root = saveCategory({ nameAr: 'شوادر ولافتات', itemType: 'SERVICE' })
+    const boards = saveCategory({ nameAr: 'لوحات إعلانية', itemType: 'SERVICE', parentId: root.id })
+    const dibond = saveCategory({ nameAr: 'لوحات ديبوند', itemType: 'SERVICE', parentId: boards.id })
+    expect(dibond.parentId).toBe(boards.id)
+    expect(() => saveCategory({ nameAr: 'مستوى رابع', itemType: 'SERVICE', parentId: dibond.id })).toThrow()
+    // لا يمكن نقل فئة لها فرعيات تحت فئة ثانوية لأنها ستصبح بعمق أربعة.
+    const other = saveCategory({ nameAr: 'مطبوعات', itemType: 'SERVICE' })
+    const otherChild = saveCategory({ nameAr: 'كتيبات', itemType: 'SERVICE', parentId: other.id })
+    expect(() => saveCategory({ id: root.id, nameAr: root.nameAr, itemType: 'SERVICE', parentId: otherChild.id })).toThrow()
+    expect(() => saveCategory({ id: root.id, nameAr: root.nameAr, itemType: 'SERVICE', parentId: dibond.id })).toThrow()
+    // تغيير النوع ينتقل إلى كل المستويات.
+    saveCategory({ id: root.id, nameAr: root.nameAr, itemType: 'PRODUCT' })
+    expect(databaseState.current.prepare('SELECT item_type FROM service_categories WHERE id=?').pluck().get(dibond.id)).toBe('PRODUCT')
+    // حذف الفئة الثانوية يرفع فرعياتها إلى الفئة الرئيسية.
+    deleteCategory(boards.id)
+    expect(databaseState.current.prepare('SELECT parent_id FROM service_categories WHERE id=?').pluck().get(dibond.id)).toBe(root.id)
   })
 
   it('يحفظ سعري المنتج ويقبل إلغاء العرض مع الحفاظ على التكلفة', () => {

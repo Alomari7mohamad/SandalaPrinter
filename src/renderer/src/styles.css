@@ -783,3 +783,46 @@ select option { color: #18394a; background: #fff; font-weight: 650; }
 .pos-dialog-actions { display: flex; justify-content: space-between; gap: 10px; }
 @media (max-width: 1180px) { .pos-layout { grid-template-columns: minmax(0, 1fr) 360px; } }
 @media (max-width: 900px) { .pos-layout { grid-template-columns: 1fr; } .pos-cart { position: static; height: auto; } .pos-lines { max-height: 50vh; } }
+
+/* ===== التصنيفات بثلاثة مستويات ===== */
+.category-tree-table th:last-child { width: 270px; }
+.category-tree-table .category-level-3 td:first-child { padding-inline-start: 58px; }
+.category-tree-table .category-level-3 { background: #fcfdfe; }
+.category-name-cell { display: flex; align-items: flex-start; gap: 8px; }
+.category-name-cell > div { display: grid; }
+.category-name-cell small { color: var(--muted); font-size: 11px; }
+.category-branch-line { color: #b5c4d1; font-family: monospace; line-height: 1.6; }
+.category-level-badge { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; background: #e8f1ff; color: #1769e0; }
+.category-level-badge.level-2 { background: #e2f6f3; color: #0f7a70; }
+.category-level-badge.level-3 { background: #fff0e6; color: #c2410c; }
+.add-subcategory-button { color: #0f7a70; }
+.category-level-hint { margin: 0; padding: 9px 11px; border-radius: 8px; background: var(--surface-subtle, #f7f9fc); color: var(--muted, #647786); font-size: 12.5px; }
+.category-level-hint b { color: var(--text, #132b3a); }
+
+/* ===== صور الكتالوج في نقطة البيع ===== */
+.pos-thumb { display: grid; place-items: center; overflow: hidden; flex-shrink: 0; font-weight: 800; }
+.pos-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pos-category-tile .pos-category-icon.has-image { width: 74px; height: 74px; background: #fff; border: 1px solid var(--border); padding: 4px; }
+.pos-category-tile:has(.pos-category-icon.has-image) b { padding-inline-end: 84px; }
+.pos-category-tile:has(.pos-category-icon.has-image) { min-height: 150px; }
+.pos-chip-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-subtle); color: var(--muted); font-size: 12px; margin-inline-start: -6px; }
+.pos-chip-thumb.has-image { background: #fff; border: 1px solid var(--border); padding: 2px; }
+.pos-subcategory-chips button { padding-inline: 10px 14px; }
+.pos-subcategory-chips button.active .pos-chip-thumb { border-color: transparent; }
+.pos-chip-sub { font-style: normal; font-size: 10.5px; padding: 0 6px; border-radius: 10px; background: #fff0e6; color: #c2410c; }
+.pos-subcategory-chips button.active .pos-chip-sub { background: #ffffff26; color: #fff; }
+.pos-tertiary-chips { padding: 8px 10px; border-radius: 12px; background: #fff8f2; border: 1px dashed #f3c9a8; align-items: center; }
+.pos-tertiary-chips button.active { background: #c2410c; border-color: #c2410c; }
+.pos-tertiary-label { font-size: 12px; font-weight: 700; color: #c2410c; }
+.pos-crumb { background: transparent; color: var(--text); font-weight: 700; cursor: pointer; padding: 0; }
+.pos-crumb:hover { color: var(--primary); text-decoration: underline; }
+.pos-product-image { width: 100%; height: 108px; border-radius: 9px; background: var(--surface-subtle); color: #c4d0da; font-size: 34px; margin-bottom: 6px; }
+.pos-product-image.has-image { background: #fff; }
+.pos-product-tile { min-height: 210px; }
+.pos-product-tile:hover .pos-product-image.has-image img { transform: scale(1.04); }
+.pos-product-image img { transition: transform .2s ease; }
+.pos-line-thumb { width: 40px; height: 40px; border-radius: 8px; background: var(--surface-subtle); color: var(--muted); font-size: 15px; border: 1px solid var(--border); }
+.pos-line-thumb.has-image { background: #fff; padding: 2px; }
+.category-tree-table th:last-child { width: 330px; }
+.category-tree-table .page-header-actions { flex-wrap: nowrap; justify-content: flex-end; }
+.category-tree-table .page-header-actions button { white-space: nowrap; padding-inline: 11px; }
