@@ -5,6 +5,8 @@ import { AlertTriangle, ArrowRight, BadgePercent, CheckCircle2, Eye, EyeOff, Ima
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { CatalogItemType, CreateOrderResult, ServiceCategoryDto, ServiceDto } from '../../../shared/contracts'
 import { calculateDraftTotals, type OrderDiscountType } from '../../../shared/orders/order-draft'
+import { parseQuantityInput, stepQuantity } from '../../../shared/orders/order-quantity'
+import Decimal from 'decimal.js'
 import { usesFixedQuantities, type PricingResult } from '../../../shared/pricing/pricing-types'
 import { ARABIC_WITH_LATIN_DIGITS, formatCurrency, formatNumber } from '../utils/format'
 import { catalogBranches } from '../../../shared/catalog-hierarchy'
@@ -148,7 +150,7 @@ export function NewOrderPage() {
   const totals = useMemo(() => calculateDraftTotals(items.map((item) => ({ salePrice: item.pricing.salePrice ?? 0, cost: item.pricing.cost ?? 0 })), { type: effectiveDiscountType, value: Number.isFinite(numericDiscountValue) ? numericDiscountValue : 0 }), [items, effectiveDiscountType, numericDiscountValue])
   const studentDiscountActive = effectiveDiscountType === 'PERCENT' && numericDiscountValue === STUDENT_DISCOUNT_PERCENT
   const customDiscountActive = effectiveDiscountType !== 'NONE' && !studentDiscountActive
-  const totalQuantity = items.reduce((sum, item) => sum + (pendingQuantities[item.key] ?? item.quantity), 0)
+  const totalQuantity = items.reduce((sum, item) => sum.plus(pendingQuantities[item.key] ?? item.quantity), new Decimal(0)).toNumber()
   const hasPending = Object.keys(pendingQuantities).length > 0 || Boolean(addingId)
   const hasCustomerData = Boolean(customerName || customerPhone || deliveryAddress || businessLogoDataUrl || notes)
   const hasDraft = items.length > 0 || hasCustomerData || Boolean(discountValue)
@@ -212,7 +214,8 @@ export function NewOrderPage() {
       } catch (cause) { setError(getArabicError(cause, 'تعذر تحميل كميات الخدمة.')) }
       return
     }
-    if (current + direction >= 1) setLineQuantity(item.key, current + direction)
+    const next = stepQuantity(current, direction)
+    if (next !== null) setLineQuantity(item.key, next)
   }
 
   const removeLine = (key: string) => {
@@ -381,7 +384,7 @@ export function NewOrderPage() {
       {/* ===== شاشة المشتريات ===== */}
       <aside className="pos-cart">
         <header className="pos-cart-header">
-          <div><h2><ShoppingCart size={20} /> المشتريات</h2><span>{formatNumber(items.length)} بنود • {formatNumber(totalQuantity)} قطعة</span></div>
+          <div><h2><ShoppingCart size={20} /> المشتريات</h2><span>{formatNumber(items.length)} بنود • {formatNumber(totalQuantity)} وحدة</span></div>
           <div className="pos-cart-actions">
             <button type="button" className={`pos-icon-button${showInternalDetails ? ' active' : ''}`} onClick={() => setShowInternalDetails((current) => !current)} title={showInternalDetails ? 'إخفاء التكلفة والربح' : 'إظهار التكلفة والربح'}>{showInternalDetails ? <EyeOff size={17} /> : <Eye size={17} />}</button>
             <button type="button" className="pos-icon-button danger" disabled={!hasDraft} onClick={() => void cancelDraft()} title="إلغاء الطلب"><Trash2 size={17} /></button>
@@ -410,7 +413,7 @@ export function NewOrderPage() {
                 </div>
                 <div className="pos-line-bottom">
                   <div className="pos-stepper">
-                    <button type="button" onClick={() => void stepLine(item, -1)} disabled={!fixed && displayQuantity <= 1} aria-label="إنقاص"><Minus size={15} /></button>
+                    <button type="button" onClick={() => void stepLine(item, -1)} disabled={!fixed && stepQuantity(displayQuantity, -1) === null} aria-label="إنقاص"><Minus size={15} /></button>
                     {fixed && options ? <select value={displayQuantity} onChange={(event) => setLineQuantity(item.key, Number(event.target.value))}>{options.map((value) => <option key={value} value={value}>{formatNumber(value)}</option>)}</select>
                       : <QuantityInput value={displayQuantity} readOnly={fixed} onCommit={(value) => setLineQuantity(item.key, value)} />}
                     <button type="button" onClick={() => void stepLine(item, 1)} aria-label="زيادة"><Plus size={15} /></button>
@@ -466,15 +469,20 @@ export function NewOrderPage() {
   </div>
 }
 
+/** حقل الكمية: يقبل الكتابة بمنزلتين عشريتين (3.2 متر)، ويُعاد حساب السعر عند Enter أو الخروج من الحقل. */
 function QuantityInput({ value, readOnly, onCommit }: { value: number; readOnly?: boolean; onCommit: (value: number) => void }) {
   const [text, setText] = useState(String(value))
-  useEffect(() => setText(String(value)), [value])
-  const commit = () => {
-    const next = Math.trunc(Number(text))
-    if (Number.isFinite(next) && next >= 1 && next !== value) onCommit(next)
-    else setText(String(value))
+  const [invalid, setInvalid] = useState(false)
+  useEffect(() => { setText(String(value)); setInvalid(false) }, [value])
+  // تُقرأ القيمة من الحقل نفسه وليس من الحالة، حتى لا تضيع كتابة سريعة تليها مغادرة الحقل مباشرة.
+  const commit = (raw: string) => {
+    const next = parseQuantityInput(raw)
+    if (next !== null && next !== value) { onCommit(next); setInvalid(false) }
+    else { setText(String(value)); setInvalid(false) }
   }
-  return <input type="number" min="1" step="1" value={text} readOnly={readOnly} onChange={(event) => setText(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} onFocus={(event) => event.target.select()} />
+  return <input type="text" inputMode="decimal" dir="ltr" aria-label="الكمية" title="اكتب الكمية، ويمكن استخدام منزلتين عشريتين مثل 3.25" className={invalid ? 'invalid' : undefined} value={text} readOnly={readOnly}
+    onChange={(event) => { setText(event.target.value); setInvalid(event.target.value.trim() !== '' && parseQuantityInput(event.target.value) === null) }}
+    onBlur={(event) => commit(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur(); if (event.key === 'Escape') { setText(String(value)); setInvalid(false) } }} onFocus={(event) => event.target.select()} />
 }
 
 function CustomDiscountDialog({ initialType, initialValue, maximumFixed, subtotal, clamp, onApply, onClear, onClose }: {

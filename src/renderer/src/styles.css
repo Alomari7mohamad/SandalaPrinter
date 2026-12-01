@@ -826,3 +826,4 @@ select option { color: #18394a; background: #fff; font-weight: 650; }
 .category-tree-table th:last-child { width: 330px; }
 .category-tree-table .page-header-actions { flex-wrap: nowrap; justify-content: flex-end; }
 .category-tree-table .page-header-actions button { white-space: nowrap; padding-inline: 11px; }
+.pos-stepper input.invalid { background: #ffedef; color: #b12632; }

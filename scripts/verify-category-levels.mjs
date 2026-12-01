@@ -76,8 +76,7 @@ try {
  // 3) شاشة الطلب: رئيسية ← ثانوية ← فرعية، مع الصور.
  await ev("location.hash='/new-order'");
  await wait("document.querySelector('.pos-category-tile')");
- const images=await ev("[...document.querySelectorAll('.pos-category-tile .pos-category-icon.has-image img')].filter(i=>i.complete&&i.naturalWidth>0).length");
- if(images<3)throw Error('Product category images missing: '+images);
+ await wait("[...document.querySelectorAll('.pos-category-tile .pos-category-icon.has-image img')].filter(i=>i.complete&&i.naturalWidth>0).length>=3",'product category images loaded');
  await ev(find('.pos-type-tabs button','الخدمات')+'.click()');
  await wait(find('.pos-category-tile','شوادر وإعلانات تجريبية'));
  await ev(find('.pos-category-tile','شوادر وإعلانات تجريبية')+'.click()');
@@ -94,6 +93,27 @@ try {
  await ev("document.querySelector('.pos-product-tile').click()");
  await wait("document.querySelectorAll('.pos-line').length===1 && !document.querySelector('.pos-line.pending') && document.querySelector('.pos-pay-button b').textContent==='50 ₪'");
  await shot('new-order-three-levels');
+
+ // كمية عشرية مكتوبة (سعر المتر 50): 3.2 ← 160، والأزرار تغيّر الآحاد فقط.
+ const typeQuantity=async text=>{await ev(`(()=>{const input=document.querySelector('.pos-stepper input');input.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(text)});input.dispatchEvent(new Event('input',{bubbles:true}));input.blur();})()`);};
+ const settled=(quantity,total)=>`document.querySelector('.pos-stepper input').value==='${quantity}' && !document.querySelector('.pos-line.pending') && document.querySelector('.pos-line-total b')?.textContent.startsWith('${total}')`;
+ await typeQuantity('3.2');
+ await wait(settled('3.2','160'),'typed 3.2 -> 160');
+ await ev("document.querySelector('.pos-stepper button[aria-label=\"زيادة\"]').click()");
+ await wait(settled('4.2','210'),'plus keeps fraction 4.2 -> 210');
+ await ev("document.querySelector('.pos-stepper button[aria-label=\"إنقاص\"]').click()");
+ await wait(settled('3.2','160'),'minus keeps fraction 3.2');
+ await typeQuantity('3,25');
+ await wait(settled('3.25','162.5'),'comma decimal 3,25 -> 162.50');
+ if(await ev("document.querySelector('.pos-pay-button b').textContent")!=='162 ₪')throw Error('Payable total should round down to 162');
+ await typeQuantity('0.5');
+ await wait("document.querySelector('.pos-stepper button[aria-label=\"إنقاص\"]').disabled || document.querySelector('.alert.error')",'minus disabled under one unit or price rule message');
+ await shot('new-order-decimal-quantity');
+ await wait(settled('3.25','162.5'),'invalid quantity keeps previous 3.25');
+ await ev("document.querySelector('.pos-pay-button').click()");
+ await wait("document.querySelector('.success-alert')",'decimal order saved');
+ const saved=await ev("(async()=>{const rows=await window.desktopApi.orders.list({});const o=await window.desktopApi.orders.get(rows[0].id);return {total:o.total,quantity:o.items?.[0]?.quantity}})()");
+ if(saved.total!==162||saved.quantity!==3.25)throw Error('Decimal order not persisted: '+JSON.stringify(saved));
 
  // 4) المنتجات تعرض صور الموقع.
  await ev(find('.pos-type-tabs button','المنتجات')+'.click()');
