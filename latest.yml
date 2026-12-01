@@ -1,8 +1,8 @@
-version: 1.0.5
+version: 1.0.6
 files:
   - url: Sandala-Printer-Setup.exe
-    sha512: rzIyc5PUvZfH3gOFwCDUMQ3luCzYS2/wCnp1Gm0o0SnAbOCPlNsb2HpWr4k6t3EDW1c/clDKzy+e3BUyKHyBmQ==
-    size: 103672055
+    sha512: qzHP8KSU5eOcWN324nf8RzgxumN2rEvHT5Tov84SPzWat/GN2+IkSVqQVQAYc+IGxSgaYpbhUSZh//XsRRsOlw==
+    size: 104293841
 path: Sandala-Printer-Setup.exe
-sha512: rzIyc5PUvZfH3gOFwCDUMQ3luCzYS2/wCnp1Gm0o0SnAbOCPlNsb2HpWr4k6t3EDW1c/clDKzy+e3BUyKHyBmQ==
-releaseDate: '2026-11-25T11:50:01.922Z'
+sha512: qzHP8KSU5eOcWN324nf8RzgxumN2rEvHT5Tov84SPzWat/GN2+IkSVqQVQAYc+IGxSgaYpbhUSZh//XsRRsOlw==
+releaseDate: '2026-12-01T07:39:17.007Z'
